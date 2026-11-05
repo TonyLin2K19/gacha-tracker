@@ -306,15 +306,18 @@ export default function App() {
           <div className="identity">
             <span className="pool-dot" />
             <div>
-              <strong>{row.original.pool}</strong>
-              <small>
-                {row.original.server} / {row.original.account}
-                {row.original.stats.shared ? ' · 共用保底' : ''}
-                {' · 目前 ' +
-                  (() => {
+              <strong>
+                {row.original.pool}{' '}
+                <span className="current-pool-name">
+                  {(() => {
                     const pools = poolCatalog(row.original, data.records);
                     return pools.periods.find((p) => p.id === pools.activeId)?.name;
                   })()}
+                </span>
+              </strong>
+              <small>
+                {row.original.server} / {row.original.account}
+                {row.original.stats.shared ? ' · 共用保底' : ''}
               </small>
             </div>
           </div>
@@ -354,14 +357,14 @@ export default function App() {
       },
       {
         id: 'average',
-        header: '平均抽數',
+        header: '平均',
         accessorFn: (r) => r.stats.average,
         size: 90,
         cell: ({ getValue }) => getValue<number | null>()?.toFixed(1) ?? '—',
       },
       {
         id: 'pity',
-        header: '目前墊抽',
+        header: '墊抽',
         accessorFn: (r) => (r.stats.setState ? r.stats.setState.pity : r.stats.pity),
         size: 130,
         cell: ({ row }) => {
@@ -461,14 +464,14 @@ export default function App() {
       },
       {
         id: 'expected',
-        header: '基礎期望',
+        header: '期待值',
         size: 90,
         accessorFn: (r) => r.stats.expected,
         cell: ({ getValue }) => getValue<number>().toFixed(1),
       },
       {
         id: 'min',
-        header: '最短間隔',
+        header: '最短',
         size: 85,
         accessorFn: (r) => {
           const intervals = r.stats.setState?.intervals ?? r.stats.intervals;
@@ -477,7 +480,7 @@ export default function App() {
       },
       {
         id: 'max',
-        header: '最長間隔',
+        header: '最長',
         size: 85,
         accessorFn: (r) => {
           const intervals = r.stats.setState?.intervals ?? r.stats.intervals;
@@ -486,13 +489,13 @@ export default function App() {
       },
       {
         id: 'hardHits',
-        header: '已知保底次數',
+        header: '保底',
         size: 120,
         accessorFn: (r) => r.stats.setState?.hardHits ?? r.stats.hardHits,
       },
       {
         id: 'upHardHits',
-        header: '大保底觸發次數',
+        header: '大保底',
         size: 125,
         accessorFn: (r) => r.stats.upHardHits,
         cell: ({ row }) =>
@@ -657,12 +660,12 @@ export default function App() {
       ...rarityNames,
       '總抽數',
       '最高稀有度出貨率%',
-      '平均抽數',
-      '目前墊抽',
+      '平均',
+      '墊抽',
       '最近已知出貨間隔(新到舊)',
       '歪',
       'UP',
-      '大保底觸發次數',
+      '大保底',
     ];
     const contents = [
       headers,

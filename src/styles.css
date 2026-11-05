@@ -534,6 +534,10 @@ h1 .icon-button {
   font-size: 14px;
   font-weight: 550;
 }
+.identity .current-pool-name {
+  color: var(--primary);
+  font-weight: 800;
+}
 .identity small {
   display: block;
   font-size: 11px;
