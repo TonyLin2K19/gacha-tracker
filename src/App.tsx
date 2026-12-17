@@ -11,6 +11,7 @@ import {
   type VisibilityState,
 } from '@tanstack/react-table';
 import {
+  GripVertical,
   BookOpen,
   Plus,
   Search,
@@ -44,6 +45,7 @@ import { GameForm, TrackForm, RecordForm, QuickTenForm, SetCycleForm, Field } fr
 import { api, download } from './api';
 import { PoolManager, PoolSwitchForm, DeleteConfirmation } from './PoolManager';
 import { poolCatalog, rarityClass, overviewRarityClass } from '../shared/pools';
+import { orderedTracks, moveTrack, sameAccount } from '../shared/trackOrder';
 import { summarize, intervalClass, type RecentInterval, type Stats } from '../shared/stats';
 import {
   defaultRules,
@@ -259,7 +261,12 @@ export default function App() {
   }, [gameId]);
   useEffect(() => setPage(0), [search, server, account, pool, historyTrack, from, to]);
   const game = data.games.find((g) => g.id === gameId);
-  const tracks = data.tracks.filter((t) => t.gameId === gameId);
+  const orderKey = 'trackOrder-' + gameId;
+  const tracks = orderedTracks(
+    data.tracks.filter((t) => t.gameId === gameId),
+    data.settings[orderKey],
+  );
+  const [dropHint, setDropHint] = useState<{ id: string; edge: 'drop-before' | 'drop-after' }>();
   const filtered = tracks.filter(
     (t) =>
       (!server || t.server === server) &&
@@ -268,10 +275,7 @@ export default function App() {
       `${t.pool} ${t.account} ${t.server}`.toLowerCase().includes(search.toLowerCase()),
   );
   const rows = useMemo(
-    () =>
-      [...filtered]
-        .sort((a, b) => a.server.localeCompare(b.server) || a.account.localeCompare(b.account))
-        .map((t) => ({ ...t, stats: summarize(t, data.records, data.tracks) })),
+    () => filtered.map((t) => ({ ...t, stats: summarize(t, data.records, data.tracks) })),
     [data, gameId, server, account, pool, search],
   );
   const chosen = filtered.find((t) => t.id === selected) || filtered[0];
@@ -304,7 +308,6 @@ export default function App() {
         accessorFn: (r) => `${r.server} ${r.account} ${r.pool}`,
         cell: ({ row }) => (
           <div className="identity">
-            <span className="pool-dot" />
             <div>
               <strong>
                 {row.original.pool}{' '}
@@ -541,6 +544,7 @@ export default function App() {
   );
   const table = useReactTable({
     data: rows,
+    getRowId: (row) => row.id,
     columns,
     state: { columnSizing: sizing, columnVisibility: visibility, sorting },
     onColumnSizingChange: setSizing,
@@ -627,6 +631,71 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+  function reorder(source: Track, target: Track) {
+    if (busy || sorting.length) return;
+    const value = moveTrack(tracks, filtered, source, target);
+    if (!value) return;
+    setSelected(chosen.id);
+    void act(
+      () => api('/settings/' + encodeURIComponent(orderKey), 'PUT', { value }),
+      '已儲存卡池預設順序',
+    );
+  }
+  function dragHandle(t: Track) {
+    const peers = filtered.filter((item) => sameAccount(item, t));
+    if (sorting.length || peers.length < 2) return <span className="pool-dot" />;
+    const index = peers.findIndex((item) => item.id === t.id);
+    function targetAt(x: number, y: number) {
+      const id = document.elementFromPoint(x, y)?.closest('tr')?.dataset.trackId;
+      return peers.find((item) => item.id === id && item.id !== t.id);
+    }
+    return (
+      <button
+        type="button"
+        className="pool-grip"
+        disabled={busy}
+        aria-label={'調整順序 ' + t.pool}
+        title="拖曳或按上下鍵調整同帳號卡池順序"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          const next = peers[index + (e.key === 'ArrowUp' ? -1 : 1)];
+          if (next) reorder(t, next);
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || !e.isPrimary) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          const scroll = e.currentTarget.closest('.table-scroll')!;
+          const rect = scroll.getBoundingClientRect();
+          if (e.clientY < rect.top + 48) scroll.scrollTop -= 12;
+          if (e.clientY > rect.bottom - 22) scroll.scrollTop += 12;
+          const target = targetAt(e.clientX, e.clientY);
+          if (target?.id !== dropHint?.id)
+            setDropHint(
+              target
+                ? {
+                    id: target.id,
+                    edge: index < peers.indexOf(target) ? 'drop-after' : 'drop-before',
+                  }
+                : undefined,
+            );
+        }}
+        onPointerUp={(e) => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          const target = targetAt(e.clientX, e.clientY);
+          if (target) reorder(t, target);
+          setDropHint(undefined);
+        }}
+        onLostPointerCapture={() => setDropHint(undefined)}
+      >
+        <GripVertical size={15} />
+      </button>
+    );
   }
   async function quick(rarity: string) {
     if (!chosen || busy) return;
@@ -882,6 +951,27 @@ export default function App() {
               </h1>
               <p>把運氣留給抽卡，把數字交給星願旅記。</p>
             </div>
+            {game && (
+              <div className="summary-strip">
+                <span>
+                  <strong>{new Set(tracks.map((t) => `${t.server}/${t.account}`)).size}</strong>{' '}
+                  個帳號
+                </span>
+                <span>
+                  <strong>{tracks.length}</strong> 個卡池
+                </span>
+                <span>
+                  目前篩選 <strong>{num(total)}</strong> 抽
+                </span>
+                <span>
+                  <strong>{num(drawCount)}</strong> 筆詳細紀錄
+                </span>
+                <div className="strip-end">
+                  <span className="status-dot" />
+                  已連線
+                </div>
+              </div>
+            )}
             <div className="flex gap-2">
               {game && (
                 <>
@@ -931,25 +1021,6 @@ export default function App() {
             </div>
           ) : (
             <>
-              <div className="summary-strip">
-                <span>
-                  <strong>{new Set(tracks.map((t) => `${t.server}/${t.account}`)).size}</strong>{' '}
-                  個帳號
-                </span>
-                <span>
-                  <strong>{tracks.length}</strong> 個卡池
-                </span>
-                <span>
-                  目前篩選 <strong>{num(total)}</strong> 抽
-                </span>
-                <span>
-                  <strong>{num(drawCount)}</strong> 筆詳細紀錄
-                </span>
-                <div className="strip-end">
-                  <span className="status-dot" />
-                  已連線
-                </div>
-              </div>
               <div className="tabs-bar">
                 <Button
                   variant="outline"
@@ -1086,7 +1157,15 @@ export default function App() {
                   ))}
                 </select>
                 {tab === 'overview' ? (
-                  <span className="filter-count">顯示 {rows.length} 個卡池 · 拖曳欄線調整寬度</span>
+                  sorting.length ? (
+                    <Button size="sm" variant="outline" onClick={() => setSorting([])}>
+                      回到預設順序
+                    </Button>
+                  ) : (
+                    <span className="filter-count">
+                      顯示 {rows.length} 個卡池 · 拖曳左側把手調整順序
+                    </span>
+                  )
                 ) : (
                   <>
                     <select
@@ -1164,6 +1243,7 @@ export default function App() {
                         <tbody>
                           {table.getRowModel().rows.map((row, i, all) => {
                             const t = row.original;
+                            const drop = dropHint?.id === t.id ? dropHint.edge : '';
                             const previous = all[i - 1]?.original;
                             const newGroup =
                               !sorting.length &&
@@ -1184,7 +1264,8 @@ export default function App() {
                                   </tr>
                                 )}
                                 <tr
-                                  className={chosen?.id === t.id ? 'selected' : ''}
+                                  data-track-id={t.id}
+                                  className={`${chosen?.id === t.id ? 'selected' : ''} ${t.stats.setState && drop === 'drop-after' ? '' : drop}`}
                                   onClick={() => setSelected(t.id)}
                                 >
                                   {row.getVisibleCells().map((cell) => (
@@ -1195,13 +1276,24 @@ export default function App() {
                                         cell.column.id === 'identity' ? 'sticky-identity' : ''
                                       }
                                     >
-                                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                      {cell.column.id === 'identity' ? (
+                                        <div className="pool-entry">
+                                          {dragHandle(t)}
+                                          {flexRender(
+                                            cell.column.columnDef.cell,
+                                            cell.getContext(),
+                                          )}
+                                        </div>
+                                      ) : (
+                                        flexRender(cell.column.columnDef.cell, cell.getContext())
+                                      )}
                                     </td>
                                   ))}
                                 </tr>
                                 {t.stats.setState && (
                                   <tr
-                                    className={`secondary-row ${chosen?.id === t.id ? 'selected' : ''}`}
+                                    data-track-id={t.id}
+                                    className={`secondary-row ${drop === 'drop-after' ? drop : ''} ${chosen?.id === t.id ? 'selected' : ''}`}
                                     onClick={() => setSelected(t.id)}
                                   >
                                     {table.getVisibleLeafColumns().map((column) => (

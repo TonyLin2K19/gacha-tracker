@@ -284,7 +284,7 @@ small,
   margin-right: 12px;
 }
 .topbar {
-  height: 57px;
+  height: 44px;
   border-bottom: 1px solid var(--line);
   padding: 0 28px;
   display: flex;
@@ -310,8 +310,12 @@ small,
 .workspace {
   padding: 27px 28px;
 }
+.page-heading > .flex {
+  flex-wrap: wrap;
+}
 .page-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 15px;
@@ -344,17 +348,18 @@ h1 .icon-button {
 .summary-strip {
   display: flex;
   align-items: center;
-  gap: 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  height: 48px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-height: 42px;
   background: var(--panel);
   font-size: 13px;
   padding: 0 15px;
-  margin-bottom: 21px;
 }
 .summary-strip > span {
-  padding: 0 25px;
+  padding: 0 clamp(10px, 1vw, 22px);
   border-right: 1px solid var(--input);
   color: var(--muted);
 }
@@ -369,7 +374,7 @@ h1 .icon-button {
   font-variant-numeric: tabular-nums;
 }
 .strip-end {
-  margin-left: auto;
+  margin-left: 12px;
   font-size: 12px;
   color: var(--muted);
 }
@@ -442,7 +447,7 @@ h1 .icon-button {
 }
 .table-scroll {
   overflow: auto;
-  max-height: calc(100vh - 410px);
+  max-height: calc(100vh - 328px);
   min-height: 170px;
 }
 .data-table {
@@ -523,6 +528,36 @@ h1 .icon-button {
 }
 .data-table th.sticky-identity {
   z-index: 4;
+}
+.pool-entry {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pool-grip {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 36px;
+  margin: 0 -8px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.pool-grip:hover,
+.selected .pool-grip {
+  color: var(--primary);
+}
+.pool-grip:active {
+  cursor: grabbing;
+}
+.data-table tr.drop-before td {
+  box-shadow: inset 0 2px var(--primary);
+}
+.data-table tr.drop-after td {
+  box-shadow: inset 0 -2px var(--primary);
 }
 .identity {
   display: flex;
@@ -1171,9 +1206,33 @@ h1 .icon-button {
   gap: 10px;
   font-size: 14px;
 }
-@media (min-width: 1700px) {
-  .table-scroll {
-    max-height: calc(100vh - 410px);
+@media (min-width: 1280px) and (max-width: 1480px) {
+  .page-heading {
+    gap: 8px;
+  }
+  .summary-strip {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .summary-strip > span {
+    padding: 0 7px;
+  }
+  .summary-strip strong {
+    font-size: 15px;
+    margin: 0 2px;
+  }
+  .strip-end {
+    display: none;
+  }
+}
+@media (max-width: 1279px) {
+  .summary-strip {
+    order: 1;
+    min-height: 34px;
+  }
+  .page-heading {
+    gap: 8px;
+    margin-bottom: 10px;
   }
 }
 @media (max-width: 1100px) {
